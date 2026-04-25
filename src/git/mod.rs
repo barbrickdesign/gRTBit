@@ -322,7 +322,7 @@ impl GitRepo {
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            if !stderr.contains("up-to-date") && !stderr.contains("Everything up-to-date") {
+            if !stderr.to_ascii_lowercase().contains("up-to-date") {
                 anyhow::bail!("git push failed: {}", stderr);
             }
         }

@@ -1372,7 +1372,10 @@ fn cmd_push(repo: &str, branch: Option<&str>) -> Result<()> {
     } else if let Some((_, session_branch, _)) = db.get_active_session()? {
         session_branch
     } else {
-        git_repo.current_branch()?
+        git_repo.current_branch().map_err(|_| anyhow::anyhow!(
+            "No active session and could not determine the current branch. \
+             Are you in a git repository? Start a session with: grit session start <name>"
+        ))?
     };
 
     println!("Pushing branch {}...", target_branch.cyan());
