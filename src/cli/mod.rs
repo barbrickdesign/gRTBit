@@ -4,17 +4,21 @@ use clap::{Parser, Subcommand};
 use colored::Colorize;
 
 use crate::config::GritConfig;
-use crate::db::Database;
-use crate::db::lock_store::{LockEntry, LockStore, LockResult};
-use crate::db::sqlite_store::SqliteLockStore;
-use crate::db::s3_store::S3Config;
 use crate::db::azure_store::AzureConfig;
+use crate::db::lock_store::{LockEntry, LockResult, LockStore};
+use crate::db::s3_store::S3Config;
+use crate::db::sqlite_store::SqliteLockStore;
+use crate::db::Database;
 use crate::git::GitRepo;
 use crate::parser::SymbolIndex;
-use crate::room::{Room, RoomEvent, EventType, NotificationServer};
+use crate::room::{EventType, NotificationServer, Room, RoomEvent};
 
 #[derive(Parser)]
-#[command(name = "grit", version, about = "Coordination layer for parallel AI agents on top of git")]
+#[command(
+    name = "grit",
+    version,
+    about = "Coordination layer for parallel AI agents on top of git"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -260,10 +264,21 @@ fn validate_identifier(id: &str, label: &str) -> Result<()> {
         anyhow::bail!("Invalid {}: must not be empty", label);
     }
     if id.contains('/') || id.contains('\\') || id.contains("..") || id.starts_with('-') {
-        anyhow::bail!("Invalid {}: '{}' contains forbidden characters (/, \\, ..) or starts with -", label, id);
+        anyhow::bail!(
+            "Invalid {}: '{}' contains forbidden characters (/, \\, ..) or starts with -",
+            label,
+            id
+        );
     }
-    if !id.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == '.') {
-        anyhow::bail!("Invalid {}: '{}' must contain only alphanumeric, hyphens, underscores, dots", label, id);
+    if !id
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == '.')
+    {
+        anyhow::bail!(
+            "Invalid {}: '{}' must contain only alphanumeric, hyphens, underscores, dots",
+            label,
+            id
+        );
     }
     Ok(())
 }
@@ -271,11 +286,15 @@ fn validate_identifier(id: &str, label: &str) -> Result<()> {
 pub fn run(cli: Cli) -> Result<()> {
     // Validate identifiers early to prevent path traversal / argument injection
     match &cli.command {
-        Command::Claim { agent, .. } | Command::Release { agent, .. }
-        | Command::Done { agent } | Command::Plan { agent, .. }
+        Command::Claim { agent, .. }
+        | Command::Release { agent, .. }
+        | Command::Done { agent }
+        | Command::Plan { agent, .. }
         | Command::Heartbeat { agent, .. }
         | Command::Assign { agent, .. } => validate_identifier(agent, "agent ID")?,
-        Command::Session { action: SessionAction::Start { name } } => {
+        Command::Session {
+            action: SessionAction::Start { name },
+        } => {
             validate_identifier(name, "session name")?;
         }
         _ => {}
@@ -283,7 +302,18 @@ pub fn run(cli: Cli) -> Result<()> {
 
     match cli.command {
         Command::Init => cmd_init(&cli.repo),
-        Command::Claim { agent, intent, ttl, wait, mode, queue, with_deps, symbols } => cmd_claim(&cli.repo, &agent, &intent, ttl, wait, &mode, queue, with_deps, &symbols),
+        Command::Claim {
+            agent,
+            intent,
+            ttl,
+            wait,
+            mode,
+            queue,
+            with_deps,
+            symbols,
+        } => cmd_claim(
+            &cli.repo, &agent, &intent, ttl, wait, &mode, queue, with_deps, &symbols,
+        ),
         Command::Release { agent, symbols } => cmd_release(&cli.repo, &agent, &symbols),
         Command::Status => cmd_status(&cli.repo),
         Command::Symbols { file } => cmd_symbols(&cli.repo, file.as_deref()),
@@ -295,7 +325,9 @@ pub fn run(cli: Cli) -> Result<()> {
         },
         Command::Queue { action } => match action {
             QueueAction::List => cmd_queue_list(&cli.repo),
-            QueueAction::Cancel { agent, symbol } => cmd_queue_cancel(&cli.repo, &agent, symbol.as_deref()),
+            QueueAction::Cancel { agent, symbol } => {
+                cmd_queue_cancel(&cli.repo, &agent, symbol.as_deref())
+            }
         },
         Command::Gc => cmd_gc(&cli.repo),
         Command::Session { action } => match action {
@@ -305,13 +337,27 @@ pub fn run(cli: Cli) -> Result<()> {
             SessionAction::End { name } => cmd_session_end(&cli.repo, name.as_deref()),
         },
         Command::Config { action } => match action {
-            ConfigAction::SetS3 { bucket, endpoint, region } => cmd_config_set_s3(&cli.repo, &bucket, endpoint.as_deref(), &region),
-            ConfigAction::SetAzure { account, access_key, container } => cmd_config_set_azure(&cli.repo, &account, &access_key, &container),
+            ConfigAction::SetS3 {
+                bucket,
+                endpoint,
+                region,
+            } => cmd_config_set_s3(&cli.repo, &bucket, endpoint.as_deref(), &region),
+            ConfigAction::SetAzure {
+                account,
+                access_key,
+                container,
+            } => cmd_config_set_azure(&cli.repo, &account, &access_key, &container),
             ConfigAction::SetLocal => cmd_config_set_local(&cli.repo),
             ConfigAction::Show => cmd_config_show(&cli.repo),
         },
         Command::Heartbeat { agent, ttl } => cmd_heartbeat(&cli.repo, &agent, ttl),
-        Command::Assign { agent, intent, file, ttl, mode } => cmd_assign(&cli.repo, &agent, &intent, &file, ttl, &mode),
+        Command::Assign {
+            agent,
+            intent,
+            file,
+            ttl,
+            mode,
+        } => cmd_assign(&cli.repo, &agent, &intent, &file, ttl, &mode),
     }
 }
 
@@ -391,7 +437,10 @@ fn cmd_init(repo: &str) -> Result<()> {
     };
     if should_add {
         use std::io::Write;
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&gitignore)?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&gitignore)?;
         writeln!(f, "\n.grit")?;
     }
 
@@ -407,7 +456,17 @@ fn cmd_init(repo: &str) -> Result<()> {
     Ok(())
 }
 
-fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &str, queue: bool, with_deps: bool, symbols: &[String]) -> Result<()> {
+fn cmd_claim(
+    repo: &str,
+    agent: &str,
+    intent: &str,
+    ttl: u64,
+    wait: u64,
+    mode: &str,
+    queue: bool,
+    with_deps: bool,
+    symbols: &[String],
+) -> Result<()> {
     if mode != "read" && mode != "write" {
         anyhow::bail!("Invalid mode '{}': must be 'read' or 'write'", mode);
     }
@@ -434,7 +493,11 @@ fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &
             }
         }
         if !dep_set.is_empty() {
-            println!("{} Auto-locking {} dependencies as read:", "+".cyan(), dep_set.len());
+            println!(
+                "{} Auto-locking {} dependencies as read:",
+                "+".cyan(),
+                dep_set.len()
+            );
             for d in &dep_set {
                 println!("  {} {}", ">".cyan(), d);
             }
@@ -458,10 +521,17 @@ fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &
 
         for sym_id in symbols {
             // Deps are always claimed as read locks
-            let sym_mode = if dep_set.contains(sym_id) { "read" } else { mode };
+            let sym_mode = if dep_set.contains(sym_id) {
+                "read"
+            } else {
+                mode
+            };
             match lock_store.try_lock(sym_id, agent, intent, ttl, sym_mode)? {
                 LockResult::Granted => granted.push(sym_id.clone()),
-                LockResult::Blocked { by_agent, by_intent } => {
+                LockResult::Blocked {
+                    by_agent,
+                    by_intent,
+                } => {
                     blocked.push((sym_id.clone(), by_agent, by_intent));
                 }
             }
@@ -509,7 +579,14 @@ fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &
                     for (s, by, by_intent) in &blocked {
                         db.enqueue(s, agent, intent, mode)?;
                         let pos = db.queue_position(s, agent)?.unwrap_or(0);
-                        println!("{} Queued: {} (position {}, held by {} - {})", "~".yellow(), s, pos, by, by_intent);
+                        println!(
+                            "{} Queued: {} (position {}, held by {} - {})",
+                            "~".yellow(),
+                            s,
+                            pos,
+                            by,
+                            by_intent
+                        );
                     }
                 } else {
                     println!("{} Blocked:", "x".red());
@@ -518,7 +595,10 @@ fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &
                     }
                 }
 
-                let files: Vec<&str> = symbols.iter().filter_map(|s| s.split("::").next()).collect();
+                let files: Vec<&str> = symbols
+                    .iter()
+                    .filter_map(|s| s.split("::").next())
+                    .collect();
                 let available = db.available_symbols_in_files(&files)?;
                 if !available.is_empty() {
                     println!("\n{} Available in same files:", "?".yellow());
@@ -547,7 +627,9 @@ fn cmd_claim(repo: &str, agent: &str, intent: &str, ttl: u64, wait: u64, mode: &
         }
 
         // Sleep with backoff: 1s -> 2s -> 4s -> 5s (cap), never past deadline
-        let remaining = deadline.unwrap().saturating_duration_since(std::time::Instant::now());
+        let remaining = deadline
+            .unwrap()
+            .saturating_duration_since(std::time::Instant::now());
         if remaining.is_zero() {
             continue; // one final attempt
         }
@@ -584,21 +666,35 @@ fn cmd_release(repo: &str, agent: &str, symbols: &[String]) -> Result<()> {
     room.notify(&RoomEvent {
         event_type: EventType::Released,
         agent: agent.to_string(),
-        symbols: if symbols.is_empty() { vec!["(all)".to_string()] } else { symbols.to_vec() },
+        symbols: if symbols.is_empty() {
+            vec!["(all)".to_string()]
+        } else {
+            symbols.to_vec()
+        },
     });
 
     Ok(())
 }
 
 /// Promote the next queued agent for each released symbol
-fn promote_queued(db: &Database, lock_store: &dyn LockStore, symbols: &[String], grit_dir: &std::path::Path) -> Result<()> {
+fn promote_queued(
+    db: &Database,
+    lock_store: &dyn LockStore,
+    symbols: &[String],
+    grit_dir: &std::path::Path,
+) -> Result<()> {
     let room = Room::new(grit_dir);
     for sym_id in symbols {
         if let Some((next_agent, next_intent, next_mode)) = db.next_in_queue(sym_id)? {
             match lock_store.try_lock(sym_id, &next_agent, &next_intent, 600, &next_mode)? {
                 LockResult::Granted => {
                     db.dequeue(sym_id, &next_agent)?;
-                    println!("{} Auto-granted {} to {} (from queue)", "+".green(), sym_id, next_agent);
+                    println!(
+                        "{} Auto-granted {} to {} (from queue)",
+                        "+".green(),
+                        sym_id,
+                        next_agent
+                    );
                     room.notify(&RoomEvent {
                         event_type: EventType::Claimed,
                         agent: next_agent,
@@ -626,12 +722,14 @@ fn cmd_status(repo: &str) -> Result<()> {
         return Ok(());
     }
 
-
     // Group by agent
     let mut by_agent: std::collections::BTreeMap<String, Vec<&LockEntry>> =
         std::collections::BTreeMap::new();
     for entry in &locks {
-        by_agent.entry(entry.agent_id.clone()).or_default().push(entry);
+        by_agent
+            .entry(entry.agent_id.clone())
+            .or_default()
+            .push(entry);
     }
 
     for (agent, entries) in &by_agent {
@@ -647,7 +745,14 @@ fn cmd_status(repo: &str) -> Result<()> {
                 format!("ttl={}s", entry.ttl_seconds)
             };
             let mode_str = if entry.mode == "read" { " (read)" } else { "" };
-            println!("  {} {}{} ({}) [{}]", "|".dimmed(), entry.symbol_id, mode_str, entry.locked_at.dimmed(), status);
+            println!(
+                "  {} {}{} ({}) [{}]",
+                "|".dimmed(),
+                entry.symbol_id,
+                mode_str,
+                entry.locked_at.dimmed(),
+                status
+            );
         }
     }
 
@@ -656,8 +761,13 @@ fn cmd_status(repo: &str) -> Result<()> {
     let queue_count = db.list_queue()?.len();
     println!(
         "\n{}/{} symbols locked{}",
-        locked_count, total_symbols,
-        if queue_count > 0 { format!(", {} queued", queue_count) } else { String::new() }
+        locked_count,
+        total_symbols,
+        if queue_count > 0 {
+            format!(", {} queued", queue_count)
+        } else {
+            String::new()
+        }
     );
 
     Ok(())
@@ -674,8 +784,6 @@ fn cmd_symbols(repo: &str, file_filter: Option<&str>) -> Result<()> {
         return Ok(());
     }
 
-
-
     let mut current_file = String::new();
     for (_id, file, name, kind, locked_by) in &symbols {
         if file != &current_file {
@@ -686,7 +794,13 @@ fn cmd_symbols(repo: &str, file_filter: Option<&str>) -> Result<()> {
             Some(agent) => format!(" [locked: {}]", agent.red()),
             None => String::new(),
         };
-        println!("  {} {} ({}){}", "|".dimmed(), name, kind.dimmed(), lock_indicator);
+        println!(
+            "  {} {} ({}){}",
+            "|".dimmed(),
+            name,
+            kind.dimmed(),
+            lock_indicator
+        );
     }
 
     Ok(())
@@ -700,7 +814,6 @@ fn cmd_plan(repo: &str, agent: &str, intent: &str) -> Result<()> {
     let keywords: Vec<&str> = intent.split_whitespace().collect();
     let suggestions = db.search_symbols(&keywords)?;
 
-
     println!("Planning for: {}", intent.bold());
     println!("\nRelevant symbols:");
 
@@ -709,7 +822,14 @@ fn cmd_plan(repo: &str, agent: &str, intent: &str) -> Result<()> {
             Some(agent) => format!("{} ({})", "LOCKED".red(), agent),
             None => "FREE".green().to_string(),
         };
-        println!("  {} {}::{} [{}] {}", ">".dimmed(), file, name, kind, status);
+        println!(
+            "  {} {}::{} [{}] {}",
+            ">".dimmed(),
+            file,
+            name,
+            kind,
+            status
+        );
     }
 
     // Show dependencies for each symbol
@@ -731,13 +851,19 @@ fn cmd_plan(repo: &str, agent: &str, intent: &str) -> Result<()> {
             "\nClaim with:\n  grit claim -a {} -i \"{}\" {}",
             agent,
             intent,
-            free.iter().map(|s| format!("\"{}\"", s)).collect::<Vec<_>>().join(" ")
+            free.iter()
+                .map(|s| format!("\"{}\"", s))
+                .collect::<Vec<_>>()
+                .join(" ")
         );
         println!(
             "\nClaim with deps:\n  grit claim -a {} -i \"{}\" --with-deps {}",
             agent,
             intent,
-            free.iter().map(|s| format!("\"{}\"", s)).collect::<Vec<_>>().join(" ")
+            free.iter()
+                .map(|s| format!("\"{}\"", s))
+                .collect::<Vec<_>>()
+                .join(" ")
         );
     }
 
@@ -754,7 +880,6 @@ fn cmd_done(repo: &str, agent: &str) -> Result<()> {
         println!("Agent {} has no active locks.", agent);
         return Ok(());
     }
-
 
     println!("{} Agent {} finishing:", "+".green(), agent.bold());
     for (sym, _intent) in &locks {
@@ -821,7 +946,9 @@ fn cmd_done(repo: &str, agent: &str) -> Result<()> {
         anyhow::bail!(
             "Agent {} locks released but merge failed: {}.\n\
              The agent's changes are still in branch agent/{}.",
-            agent, err, agent
+            agent,
+            err,
+            agent
         );
     }
 
@@ -914,7 +1041,10 @@ fn print_event(event: &RoomEvent) {
 fn cmd_watch_poll(repo: &str, interval_secs: u64) -> Result<()> {
     let lock_store = resolve_lock_store(repo)?;
 
-    println!("Polling for lock changes every {}s (Ctrl+C to stop):\n", interval_secs);
+    println!(
+        "Polling for lock changes every {}s (Ctrl+C to stop):\n",
+        interval_secs
+    );
 
     // Build initial snapshot: symbol_id -> (agent_id, intent)
     let mut prev: std::collections::HashMap<String, (String, String)> = lock_store
@@ -967,7 +1097,6 @@ fn cmd_worktree_list(repo: &str) -> Result<()> {
         return Ok(());
     }
 
-
     println!("{}", "Active worktrees:".bold());
     for agent_id in &worktrees {
         let dir = grit_dir(repo).join("worktrees").join(agent_id);
@@ -997,7 +1126,15 @@ fn cmd_queue_list(repo: &str) -> Result<()> {
         }
         pos += 1;
         let mode_str = if mode == "read" { " (read)" } else { "" };
-        println!("  {} #{} {} -- {}{} ({})", ">".yellow(), pos, agent_id, intent, mode_str, queued_at.dimmed());
+        println!(
+            "  {} #{} {} -- {}{} ({})",
+            ">".yellow(),
+            pos,
+            agent_id,
+            intent,
+            mode_str,
+            queued_at.dimmed()
+        );
     }
 
     Ok(())
@@ -1034,7 +1171,14 @@ fn cmd_gc(repo: &str) -> Result<()> {
     Ok(())
 }
 
-fn cmd_assign(repo: &str, agent: &str, intent: &str, file_pattern: &str, ttl: u64, mode: &str) -> Result<()> {
+fn cmd_assign(
+    repo: &str,
+    agent: &str,
+    intent: &str,
+    file_pattern: &str,
+    ttl: u64,
+    mode: &str,
+) -> Result<()> {
     if mode != "read" && mode != "write" {
         anyhow::bail!("Invalid mode '{}': must be 'read' or 'write'", mode);
     }
@@ -1050,7 +1194,12 @@ fn cmd_assign(repo: &str, agent: &str, intent: &str, file_pattern: &str, ttl: u6
     }
 
     // Get unique files
-    let files: Vec<&str> = all_symbols.iter().map(|(_, f, _, _, _)| f.as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let files: Vec<&str> = all_symbols
+        .iter()
+        .map(|(_, f, _, _, _)| f.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let available = db.available_symbols_in_files(&files)?;
 
     if available.is_empty() {
@@ -1089,11 +1238,16 @@ fn cmd_assign(repo: &str, agent: &str, intent: &str, file_pattern: &str, ttl: u6
 
             Ok(())
         }
-        LockResult::Blocked { by_agent, by_intent } => {
+        LockResult::Blocked {
+            by_agent,
+            by_intent,
+        } => {
             // Race condition — symbol was claimed between availability check and lock attempt
             anyhow::bail!(
                 "Symbol {} was claimed by {} ({}) between check and lock. Try again.",
-                symbol_id, by_agent, by_intent
+                symbol_id,
+                by_agent,
+                by_intent
             );
         }
     }
@@ -1123,7 +1277,6 @@ fn cmd_session_start(repo: &str, name: &str) -> Result<()> {
     let branch = git_repo.create_session_branch(name)?;
     db.create_session(name, &branch, &base_branch)?;
 
-
     println!("{} Session started: {}", "+".green(), name.bold());
     println!("  branch: {}", branch.cyan());
     println!("  base:   {}", base_branch.dimmed());
@@ -1143,8 +1296,6 @@ fn cmd_session_status(repo: &str) -> Result<()> {
     let dir = ensure_initialized(repo)?;
     let db = Database::open(&dir.join("registry.db"))?;
     let lock_store = resolve_lock_store(repo)?;
-
-
 
     match db.get_active_session()? {
         Some((name, branch, base)) => {
@@ -1180,18 +1331,21 @@ fn cmd_session_pr(repo: &str, title: Option<&str>) -> Result<()> {
     let db = Database::open(&dir.join("registry.db"))?;
     let git_repo = GitRepo::open(repo)?;
 
-    let (name, branch, base) = db.get_active_session()?
-        .ok_or_else(|| anyhow::anyhow!("No active session. Start one with: grit session start <name>"))?;
+    let (name, branch, base) = db.get_active_session()?.ok_or_else(|| {
+        anyhow::anyhow!("No active session. Start one with: grit session start <name>")
+    })?;
 
     // Check for remaining locks
     let lock_store = resolve_lock_store(repo)?;
     let locks = lock_store.all_locks()?;
     let worktrees = git_repo.list_worktrees()?;
 
-
-
     if !worktrees.is_empty() {
-        println!("{} Warning: {} agents still have active worktrees:", "!".yellow(), worktrees.len());
+        println!(
+            "{} Warning: {} agents still have active worktrees:",
+            "!".yellow(),
+            worktrees.len()
+        );
         for wt in &worktrees {
             println!("  {} {}", ">".yellow(), wt);
         }
@@ -1199,7 +1353,11 @@ fn cmd_session_pr(repo: &str, title: Option<&str>) -> Result<()> {
     }
 
     if !locks.is_empty() {
-        println!("{} Warning: {} symbols still locked", "!".yellow(), locks.len());
+        println!(
+            "{} Warning: {} symbols still locked",
+            "!".yellow(),
+            locks.len()
+        );
     }
 
     let pr_title = title.unwrap_or(&name);
@@ -1217,7 +1375,11 @@ fn cmd_session_pr(repo: &str, title: Option<&str>) -> Result<()> {
          Zero merge conflicts by design.\n\n\
          ---\n\
          *Coordinated by [grit](https://github.com/pszymkowiak/grit)*",
-        name, branch, base, total_symbols, locks.len()
+        name,
+        branch,
+        base,
+        total_symbols,
+        locks.len()
     );
 
     println!("Creating PR: {} -> {}", branch.cyan(), base.dimmed());
@@ -1234,10 +1396,9 @@ fn cmd_session_end(repo: &str, _name: Option<&str>) -> Result<()> {
     let lock_store = resolve_lock_store(repo)?;
     let git_repo = GitRepo::open(repo)?;
 
-    let (session_name, _branch, base) = db.get_active_session()?
+    let (session_name, _branch, base) = db
+        .get_active_session()?
         .ok_or_else(|| anyhow::anyhow!("No active session"))?;
-
-
 
     // GC any expired locks
     let expired = lock_store.gc_expired_locks()?;
@@ -1273,7 +1434,6 @@ fn cmd_config_set_s3(repo: &str, bucket: &str, endpoint: Option<&str>, region: &
     };
     config.save(&dir)?;
 
-
     println!("{} Backend set to S3", "+".green());
     println!("  bucket:   {}", bucket.cyan());
     if let Some(ep) = endpoint {
@@ -1290,7 +1450,12 @@ fn cmd_config_set_s3(repo: &str, bucket: &str, endpoint: Option<&str>, region: &
     Ok(())
 }
 
-fn cmd_config_set_azure(repo: &str, account: &str, access_key: &str, container: &str) -> Result<()> {
+fn cmd_config_set_azure(
+    repo: &str,
+    account: &str,
+    access_key: &str,
+    container: &str,
+) -> Result<()> {
     let dir = ensure_initialized(repo)?;
     let config = GritConfig {
         backend: "azure".to_string(),
@@ -1322,7 +1487,6 @@ fn cmd_config_set_local(repo: &str) -> Result<()> {
     };
     config.save(&dir)?;
 
-
     println!("{} Backend set to local (SQLite)", "+".green());
 
     Ok(())
@@ -1331,7 +1495,6 @@ fn cmd_config_set_local(repo: &str) -> Result<()> {
 fn cmd_config_show(repo: &str) -> Result<()> {
     let dir = ensure_initialized(repo)?;
     let config = GritConfig::load(&dir)?;
-
 
     println!("{} Current config:", "*".green());
     println!("  backend: {}", config.backend.cyan());
@@ -1433,6 +1596,254 @@ mod tests {
         assert!(is_entry_expired_local(&entry));
     }
 
+    // ── full integration loop tests ──
+
+    /// Helper: bootstrap a git repo in `path` with the provided files committed.
+    ///
+    /// Sets `user.name` and `user.email` in the repo-local config so that all
+    /// subsequent git operations (including those spawned by `merge_worktree`)
+    /// can create commits without a global identity being configured.
+    fn setup_git_repo(path: &str, files: &[(&str, &str)]) {
+        // Runs a git command and asserts success, tolerating "already exists" /
+        // "Reinitialized" messages that can appear on repeated `git init` calls
+        // inside the same temp directory tree.
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(args)
+                .output()
+                .expect("git command failed");
+            assert!(
+                out.status.success() || {
+                    let s = String::from_utf8_lossy(&out.stderr);
+                    s.contains("already exists") || s.contains("Reinitialized")
+                },
+                "git {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+
+        git(&["init", path]);
+        // Store identity in the local config so every commit in this repo (and
+        // its worktrees) succeeds even when no global git identity is set.
+        git(&["-C", path, "config", "user.email", "test@grit.test"]);
+        git(&["-C", path, "config", "user.name", "Grit Test"]);
+        for (name, content) in files {
+            std::fs::write(std::path::Path::new(path).join(name), content).unwrap();
+        }
+        git(&["-C", path, "add", "."]);
+        git(&["-C", path, "commit", "-m", "initial commit"]);
+    }
+
+    /// Full integration loop for a single agent:
+    ///   grit init → claim → work in worktree → done → verify state
+    #[test]
+    fn test_full_integration_loop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().to_str().unwrap();
+
+        setup_git_repo(
+            repo,
+            &[(
+                "lib.rs",
+                "pub fn add(a: i32, b: i32) -> i32 { a + b }\n\
+                 pub fn subtract(a: i32, b: i32) -> i32 { a - b }\n",
+            )],
+        );
+
+        // ── Step 1: init ─────────────────────────────────────────────────────
+        cmd_init(repo).unwrap();
+
+        let dir = grit_dir(repo);
+        let db = crate::db::Database::open(&dir.join("registry.db")).unwrap();
+        let symbols = db.list_symbols(None).unwrap();
+        assert!(!symbols.is_empty(), "Symbols should be indexed after init");
+
+        let add_id = symbols
+            .iter()
+            .find(|(_, _, name, _, _)| name == "add")
+            .map(|(id, _, _, _, _)| id.clone())
+            .expect("'add' function should be indexed");
+
+        // ── Step 2: claim ────────────────────────────────────────────────────
+        cmd_claim(
+            repo,
+            "agent-1",
+            "add validation",
+            600,
+            0,
+            "write",
+            false,
+            false,
+            &[add_id.clone()],
+        )
+        .unwrap();
+
+        let ls = resolve_lock_store(repo).unwrap();
+        let locks = ls.locks_for_agent("agent-1").unwrap();
+        assert_eq!(locks.len(), 1, "agent-1 should hold exactly 1 lock");
+        assert_eq!(locks[0].0, add_id, "Locked symbol should be 'add'");
+
+        let wt = dir.join("worktrees").join("agent-1");
+        assert!(wt.exists(), "Worktree should be created for agent-1");
+        assert!(
+            wt.join("lib.rs").exists(),
+            "Worktree should contain the source file"
+        );
+
+        // ── Step 3: work in the worktree ─────────────────────────────────────
+        std::fs::write(
+            wt.join("lib.rs"),
+            "pub fn add(a: i32, b: i32) -> i32 {\n    // with validation\n    a + b\n}\n\
+             pub fn subtract(a: i32, b: i32) -> i32 { a - b }\n",
+        )
+        .unwrap();
+
+        // ── Step 4: done ─────────────────────────────────────────────────────
+        cmd_done(repo, "agent-1").unwrap();
+
+        // All locks must be released
+        let ls2 = resolve_lock_store(repo).unwrap();
+        let remaining = ls2.locks_for_agent("agent-1").unwrap();
+        assert!(
+            remaining.is_empty(),
+            "All locks should be released after done"
+        );
+
+        // Worktree must be removed
+        assert!(!wt.exists(), "Worktree should be cleaned up after done");
+
+        // Changes must be present in the main repo
+        let content = std::fs::read_to_string(tmp.path().join("lib.rs")).unwrap();
+        assert!(
+            content.contains("with validation"),
+            "Agent changes should be merged into main repo. Got:\n{}",
+            content
+        );
+    }
+
+    /// Two agents claim different symbols at the same time; both finish without
+    /// merge conflicts and their changes both land in the main branch.
+    #[test]
+    fn test_full_integration_loop_two_agents_no_conflict() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().to_str().unwrap();
+
+        // Functions are separated by 7 blank lines so that git's default
+        // 3-line context window keeps their diff hunks fully independent.
+        // With 3 lines of context on each side, two adjacent hunks merge into
+        // one when they are within 6 lines of each other; 7 blank lines
+        // guarantees they stay separate, enabling a conflict-free 3-way merge.
+        let lib_src = concat!(
+            "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+            "\n\n\n\n\n\n\n",
+            "pub fn subtract(a: i32, b: i32) -> i32 { a - b }\n",
+        );
+
+        setup_git_repo(repo, &[("lib.rs", lib_src)]);
+
+        cmd_init(repo).unwrap();
+
+        let dir = grit_dir(repo);
+        let db = crate::db::Database::open(&dir.join("registry.db")).unwrap();
+        let symbols = db.list_symbols(None).unwrap();
+
+        let add_id = symbols
+            .iter()
+            .find(|(_, _, name, _, _)| name == "add")
+            .map(|(id, _, _, _, _)| id.clone())
+            .expect("'add' should be indexed");
+        let sub_id = symbols
+            .iter()
+            .find(|(_, _, name, _, _)| name == "subtract")
+            .map(|(id, _, _, _, _)| id.clone())
+            .expect("'subtract' should be indexed");
+
+        // Both agents claim different symbols
+        cmd_claim(
+            repo,
+            "agent-1",
+            "improve add",
+            600,
+            0,
+            "write",
+            false,
+            false,
+            &[add_id],
+        )
+        .unwrap();
+        cmd_claim(
+            repo,
+            "agent-2",
+            "improve subtract",
+            600,
+            0,
+            "write",
+            false,
+            false,
+            &[sub_id],
+        )
+        .unwrap();
+
+        let ls = resolve_lock_store(repo).unwrap();
+        assert_eq!(
+            ls.locks_for_agent("agent-1").unwrap().len(),
+            1,
+            "agent-1 should hold 1 lock"
+        );
+        assert_eq!(
+            ls.locks_for_agent("agent-2").unwrap().len(),
+            1,
+            "agent-2 should hold 1 lock"
+        );
+
+        // Each agent edits only its own function in its isolated worktree.
+        // The separator blank lines are preserved so the two hunks remain independent.
+        let wt1 = dir.join("worktrees").join("agent-1");
+        let wt2 = dir.join("worktrees").join("agent-2");
+
+        let lib_agent1 = concat!(
+            "pub fn add(a: i32, b: i32) -> i32 { a + b + 0 }\n",
+            "\n\n\n\n\n\n\n",
+            "pub fn subtract(a: i32, b: i32) -> i32 { a - b }\n",
+        );
+        let lib_agent2 = concat!(
+            "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+            "\n\n\n\n\n\n\n",
+            "pub fn subtract(a: i32, b: i32) -> i32 { a - b - 0 }\n",
+        );
+        std::fs::write(wt1.join("lib.rs"), lib_agent1).unwrap();
+        std::fs::write(wt2.join("lib.rs"), lib_agent2).unwrap();
+
+        // Agents finish sequentially (merge.lock serialises git merges)
+        cmd_done(repo, "agent-1").unwrap();
+        cmd_done(repo, "agent-2").unwrap();
+
+        // No locks should remain
+        let ls2 = resolve_lock_store(repo).unwrap();
+        assert!(
+            ls2.all_locks().unwrap().is_empty(),
+            "No locks should remain after both agents are done"
+        );
+
+        // Worktrees should be cleaned up
+        assert!(!wt1.exists(), "agent-1 worktree should be removed");
+        assert!(!wt2.exists(), "agent-2 worktree should be removed");
+
+        // Both agents' changes should appear in the main repo
+        let content = std::fs::read_to_string(tmp.path().join("lib.rs")).unwrap();
+        assert!(
+            content.contains("a + b + 0"),
+            "agent-1's 'add' change should be merged. Got:\n{}",
+            content
+        );
+        assert!(
+            content.contains("a - b - 0"),
+            "agent-2's 'subtract' change should be merged. Got:\n{}",
+            content
+        );
+    }
+
     // ── claim wait/backoff tests ──
 
     #[test]
@@ -1446,8 +1857,12 @@ mod tests {
             .args(["init", repo])
             .output()
             .unwrap();
-        std::fs::write(tmp.path().join("main.rs"), "fn hello() {}
-").unwrap();
+        std::fs::write(
+            tmp.path().join("main.rs"),
+            "fn hello() {}
+",
+        )
+        .unwrap();
         std::process::Command::new("git")
             .args(["-C", repo, "add", "."])
             .output()
@@ -1462,22 +1877,45 @@ mod tests {
 
         // Blocker agent claims a symbol
         let lock_store = resolve_lock_store(repo).unwrap();
-        let result = lock_store.try_lock("main.rs::hello", "blocker", "blocking", 600, "write").unwrap();
+        let result = lock_store
+            .try_lock("main.rs::hello", "blocker", "blocking", 600, "write")
+            .unwrap();
         assert!(matches!(result, LockResult::Granted));
 
         // Agent-2 tries to claim with --wait 2 (should timeout after ~2s)
         let start = std::time::Instant::now();
-        let err = cmd_claim(repo, "agent-2", "want it", 600, 2, "write", false, false, &["main.rs::hello".to_string()]);
+        let err = cmd_claim(
+            repo,
+            "agent-2",
+            "want it",
+            600,
+            2,
+            "write",
+            false,
+            false,
+            &["main.rs::hello".to_string()],
+        );
         let elapsed = start.elapsed();
 
         // Should have failed (blocked)
         assert!(err.is_err());
         let msg = err.unwrap_err().to_string();
-        assert!(msg.contains("blocked"), "Expected 'blocked' in error: {}", msg);
+        assert!(
+            msg.contains("blocked"),
+            "Expected 'blocked' in error: {}",
+            msg
+        );
 
         // Should have waited at least 1s (first backoff) but not more than 4s
-        assert!(elapsed.as_secs() >= 1, "Should have retried at least once, elapsed: {:?}", elapsed);
-        assert!(elapsed.as_secs() <= 4, "Should not wait too long, elapsed: {:?}", elapsed);
+        assert!(
+            elapsed.as_secs() >= 1,
+            "Should have retried at least once, elapsed: {:?}",
+            elapsed
+        );
+        assert!(
+            elapsed.as_secs() <= 4,
+            "Should not wait too long, elapsed: {:?}",
+            elapsed
+        );
     }
-
 }
