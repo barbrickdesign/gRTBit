@@ -168,6 +168,13 @@ pub enum Command {
         #[arg(long, default_value = "600")]
         ttl: u64,
     },
+
+    /// Push the current session branch to remote (without creating a PR)
+    Push {
+        /// Branch name to push (default: current session branch)
+        #[arg(short, long)]
+        branch: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -312,6 +319,7 @@ pub fn run(cli: Cli) -> Result<()> {
         },
         Command::Heartbeat { agent, ttl } => cmd_heartbeat(&cli.repo, &agent, ttl),
         Command::Assign { agent, intent, file, ttl, mode } => cmd_assign(&cli.repo, &agent, &intent, &file, ttl, &mode),
+        Command::Push { branch } => cmd_push(&cli.repo, branch.as_deref()),
     }
 }
 
@@ -1349,6 +1357,27 @@ fn cmd_config_show(repo: &str) -> Result<()> {
         println!("  azure.account:   {}", az.account);
         println!("  azure.container: {}", az.container);
     }
+
+    Ok(())
+}
+
+fn cmd_push(repo: &str, branch: Option<&str>) -> Result<()> {
+    let dir = ensure_initialized(repo)?;
+    let db = Database::open(&dir.join("registry.db"))?;
+    let git_repo = GitRepo::open(repo)?;
+
+    // Determine which branch to push: explicit arg > active session branch > current branch
+    let target_branch = if let Some(b) = branch {
+        b.to_string()
+    } else if let Some((_, session_branch, _)) = db.get_active_session()? {
+        session_branch
+    } else {
+        git_repo.current_branch()?
+    };
+
+    println!("Pushing branch {}...", target_branch.cyan());
+    git_repo.push_branch(&target_branch)?;
+    println!("{} Pushed {}", "+".green(), target_branch.cyan());
 
     Ok(())
 }

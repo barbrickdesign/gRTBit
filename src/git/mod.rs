@@ -312,6 +312,24 @@ impl GitRepo {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
+    /// Push a branch to origin (without creating a PR)
+    pub fn push_branch(&self, branch: &str) -> Result<()> {
+        let output = Command::new("git")
+            .args(["push", "-u", "origin", "--", branch])
+            .current_dir(&self.root)
+            .output()
+            .context("Failed to push branch")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            if !stderr.contains("up-to-date") && !stderr.contains("Everything up-to-date") {
+                anyhow::bail!("git push failed: {}", stderr);
+            }
+        }
+
+        Ok(())
+    }
+
     /// Switch back to a branch
     pub fn checkout(&self, branch: &str) -> Result<()> {
         let output = Command::new("git")
